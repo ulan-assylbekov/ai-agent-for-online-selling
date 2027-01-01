@@ -4,7 +4,7 @@
 if (!s.shop_name || !sheet.Orders.head.length || !sheet.Conversations.head.length) return [{ json: { data: [], calls: [] } }];
 
 const chatOf = (o) => sheet.Conversations.rows.find(c => c.chat_key === 'telegram:' + o.chat_id);
-const tell = (o, text) => send(String(o.chat_id), text);
+const tell = (o, text, list) => send(String(o.chat_id), text, list);
 const alertManager = (o, text) => {
   const staff = chatOf(o)?.mode === 'staff';
   send(s.manager_chat_id, `${text}\nChat: ${o.customer_username || o.customer_name || 'customer'}\nChat ID: ${o.chat_id}`, [staff ? ['Return to bot', 'back:' + o.chat_id] : ['Take over chat', 'take:' + o.chat_id]]);
@@ -63,7 +63,7 @@ for (const o of orders.filter(x => x.status === 'Awaiting payment' && x.needs_st
   } else if (!o.reminder_sent_at && now < o.payment_deadline && now >= plus(o.invoice_at, Number(s.payment_reminder_minutes))) {
     const rest = minutes(now, o.payment_deadline);
     save('Orders', o, { reminder_sent_at: now });
-    tell(o, `Reminder: ${o.order_no} is waiting for payment. Please pay ${money(o.total_kzt)} and send the receipt here within ${rest} ${rest === 1 ? 'minute' : 'minutes'}.`);
+    tell(o, `Reminder: ${o.order_no} is waiting for payment. Please pay ${money(o.total_kzt)} and send the receipt here within ${rest} ${rest === 1 ? 'minute' : 'minutes'}.`, [['Cancel order', 'cancel:' + o.order_no]]);
   }
 }
 

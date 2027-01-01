@@ -5,13 +5,15 @@ Send customer messages in a private chat with the bot. The staff group plays the
 ## Main path
 
 1. Send `Hi` and press the **Central** button
-2. Send `One Red Velvet please`
-3. Send `Pickup, tomorrow at 6 pm`
+2. Press **Red Velvet**, then **Pickup**
+3. Press **Tomorrow**, then **18:00**
 4. Press **Confirm**. The bot sends an order number and an invoice for 12,000 ₸.
 5. Open `data/receipt-generator.html` in a browser. Enter the order number and the amount, choose **Wrong amount**, press **Create new receipt** and **Download PNG**. Send the file to the bot. It must refuse the receipt.
 6. Choose **Correct receipt**, create and download it again, and send it. The bot confirms the payment.
 7. In the staff group, press **Accept**. The customer gets a message, and the status becomes `Preparing`.
 8. In the **Orders** tab, change the status to `Picked up`. Within about a minute the customer gets a message.
+
+The same order can be made with one message: `One Red Velvet from Central, pickup tomorrow at 6 pm`.
 
 ## Payment time limit
 

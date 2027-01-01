@@ -37,11 +37,31 @@ const menu = (branch) => {
   return `Available at ${branch.branch_name} today:\n${here.map(c => `${c.cake_name}, ${money(c.price_kzt)}`).join('\n')}\nWhich one would you like?`;
 };
 const unknownCake = () => `We do not have that cake on our menu. Available cakes: ${join(cakes.map(c => c.cake_name), 'and')}. Would you like to choose one of them?`;
-// Branch buttons. The customer can press one or write the name.
-const pick = (list) => list.length ? list.map(b => [b.branch_name, 'branch:' + b.branch_id]) : undefined;
+// ---------- Buttons for choices. The customer can always write instead ----------
+const chunk = (list, n) => list.length ? [list.slice(0, n), ...chunk(list.slice(n), n)] : [];
 const withStock = (cake, need) => branches.filter(b => left(b.branch_id, cake.cake_id) >= need);
-const sayMenu = (chat, branch) => say(chat, menu(branch),
-  !branch ? pick(branches) : cakes.some(c => left(branch.branch_id, c.cake_id) > 0) ? undefined : pick(branches.filter(b => b !== branch)));
+const cakesAt = (branch) => cakes.filter(c => branch ? left(branch.branch_id, c.cake_id) > 0 : withStock(c, 1).length);
+const pick = (list) => list.map(b => [b.branch_name, 'branch:' + b.branch_id]);
+const pickCake = (list) => chunk(list.map(c => [c.cake_name, 'cake:' + c.cake_id]), 2);
+const SEE = ['See cakes', 'ask:menu'], STATUS = ['Where is my order?', 'ask:status'], HUMAN = ['Talk to a person', 'ask:human'];
+const pickWay = () => [['Pickup (free)', 'way:pickup'], [`Delivery (${money(s.delivery_fee_kzt)})`, 'way:delivery']];
+const dayName = (day) => day === now.slice(0, 10) ? 'today' : day === plus(now, 1440).slice(0, 10) ? 'tomorrow' : DateTime.fromISO(day).setLocale('en').toFormat('d MMMM');
+// Full hours that fit opening hours and the minimum time for an order.
+const hours = (day) => Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0') + ':00')
+  .filter(t => t >= s.open_time && t <= s.close_time && `${day} ${t}` >= plus(now, Number(s.min_lead_minutes)));
+const pickDay = () => chunk([0, 1, 2, 3].map(n => plus(now, 1440 * n).slice(0, 10)).filter(d => hours(d).length).map(d => [cap(dayName(d)), 'day:' + d]), 2);
+const pickTime = (day) => chunk(hours(day).map(t => [t, `time:${day} ${t}`]), 4);
+const pickChange = (d) => [
+  [['Cake', 'edit:cake'], ['Quantity', 'edit:quantity'], ['Branch', 'edit:branch']],
+  [['Pickup or delivery', 'edit:method'], ...(d.method === 'delivery' ? [['Address', 'edit:address']] : []), ['Time', 'edit:time']]
+];
+const ASK_CHANGE = 'What would you like to change?';
+const sayMenu = (chat, branch) => say(chat, menu(branch), !branch ? pick(branches) : cakesAt(branch).length ? [...pickCake(cakesAt(branch)), [['Other branch', 'ask:branches']]] : pick(branches.filter(b => b !== branch)));
+// Ways out when the chosen cake is not available in this quantity.
+const pickOther = (cake, branch, need) => {
+  const have = branch ? left(branch.branch_id, cake.cake_id) : 0;
+  return [have > 0 ? [[`${have} from ${branch.branch_name}`, 'qty:' + have]] : [], pick(withStock(cake, need)), ...(have > 0 ? [] : pickCake(cakesAt(branch).filter(c => c !== cake)))];
+};
 // Returns a text if this quantity cannot be sold, otherwise an empty string.
 const shortage = (cake, branch, need) => {
   const enough = withStock(cake, need).map(b => b.branch_name);
@@ -68,18 +88,28 @@ const nextQuestion = (chat) => {
   if (!cake) { sayMenu(chat, branch); saveChat(chat, { state: 'collecting' }); return false; }
   d.quantity = d.quantity || 1;
   const problem = shortage(cake, branch, d.quantity);
-  if (problem) return ask(problem, pick(withStock(cake, d.quantity)));
+  if (problem) return ask(problem, pickOther(cake, branch, d.quantity));
   if (!branch) return ask(whichBranch(cake, d.quantity), pick(withStock(cake, d.quantity)));
-  if (!d.method) return ask(`Great choice. Would you like pickup at ${branch.branch_name} (free) or delivery (${money(s.delivery_fee_kzt)})?`);
-  if (d.method === 'delivery' && !d.address) return ask('Sure. What is the delivery address?');
+  if (!d.method) return ask(`Great choice! ${d.quantity} × ${cake.cake_name}. Would you like pickup at ${branch.branch_name} (free) or delivery (${money(s.delivery_fee_kzt)})?`, pickWay());
+  if (d.method === 'delivery' && !d.address) {
+    const used = mine(chat).filter(o => o.address).pop();
+    return ask(`Sure. What is the delivery address?${used ? ' You can use the last one or write a new one.' : ''}`, used ? [[String(used.address).slice(0, 50), 'addr:' + used.order_no]] : undefined);
+  }
   if (d.due_at) {
     const time = d.due_at.slice(11);
     if (d.due_at < plus(now, Number(s.min_lead_minutes)) || time < s.open_time || time > s.close_time) {
+      const day = d.due_at.slice(0, 10);
       d.due_at = null;
-      return ask(`We are open from ${s.open_time} to ${s.close_time}, and an order needs at least ${Number(s.min_lead_minutes) / 60} hours. What time would suit you?`);
+      d.day = hours(day).length ? day : null;
+      return ask(`We are open from ${s.open_time} to ${s.close_time}, and an order needs at least ${Number(s.min_lead_minutes) / 60} hours. What time would suit you?`, d.day ? pickTime(d.day) : pickDay());
     }
   }
-  if (!d.due_at) return ask(`What day and time would you like ${d.method === 'delivery' ? 'the delivery' : 'to pick it up'}? We are open from ${s.open_time} to ${s.close_time}.`);
+  if (!d.due_at) {
+    const what = d.method === 'delivery' ? 'the delivery' : 'to pick it up', open = `We are open from ${s.open_time} to ${s.close_time}.`;
+    if (d.day && !hours(d.day).length) d.day = null;
+    return d.day ? ask(`What time would you like ${what} ${dayName(d.day)}? Choose a time or write another one. ${open}`, pickTime(d.day))
+      : ask(`What day and time would you like ${what}? ${open}`, pickDay());
+  }
   return true;
 };
 const summary = (chat) => {
@@ -113,7 +143,7 @@ const confirm = (chat) => {
 };
 const payFirst = (chat) => {
   const o = waitingOrder(chat);
-  say(chat, `${o.order_no} is still waiting for payment: ${money(o.total_kzt)}. Please send the receipt for it, or write “cancel” if you do not need it. After that you can place a new order.`);
+  say(chat, `${o.order_no} is still waiting for payment: ${money(o.total_kzt)}. Please send the receipt for it, or cancel it if you do not need it. After that you can place a new order.`, [['Cancel order', 'cancel:' + o.order_no]]);
   saveChat(chat);
 };
 
@@ -145,7 +175,7 @@ const receipt = (chat, e) => {
     r.paid_at < o.invoice_at ? `This receipt is dated before the invoice for ${o.order_no}. Please send the receipt for this order.` : '';
   if (problem) { say(chat, problem); return saveChat(chat); }
 
-  settle(o, { receipt_operation_no: r.operation_no, receipt_file_id: e.file_id }, t => say(chat, t), t => callStaff(chat, t));
+  settle(o, { receipt_operation_no: r.operation_no, receipt_file_id: e.file_id }, t => say(chat, t, [STATUS]), t => callStaff(chat, t));
   saveChat(chat, { state: 'idle' });
 };
 
@@ -161,24 +191,60 @@ const pressButton = (e) => {
     done(); hide();
     if (name === 'confirm') return confirm(chat);
     if (name === 'change') {
-      say(chat, 'What would you like to change: the cake, quantity, branch, pickup or delivery, address or time?');
+      say(chat, ASK_CHANGE, pickChange(chat.draft));
       return saveChat(chat, { state: 'collecting' });
     }
     clearDraft(chat);
-    say(chat, 'This order has been cancelled. Would you like to see our cakes?');
+    say(chat, 'This order has been cancelled. Would you like to see our cakes?', [SEE]);
     return saveChat(chat, { state: 'idle' });
   }
-  if (name === 'branch') {
-    const branch = branches.find(b => b.branch_id === value);
-    if (!branch) { hide(); return done('This branch is not available.'); }
-    const chat = openChat(e.chat_id, e);
+  if (['branch', 'cake', 'qty', 'way', 'day', 'time', 'addr', 'edit', 'cancel', 'ask'].includes(name)) {
+    const chat = openChat(e.chat_id, e), d = chat.draft;
     if (chat.rec.mode === 'staff') return done('Our manager is in this chat. Please write a message.');
+    const old = (text = 'This button is no longer active.') => { hide(); return done(text); };
+    // A button goes the same way as a message that the AI has understood.
+    const as = (ai, more) => { done(); save('Conversations', chat.rec, { last_customer_message_at: now }); return answerText(chat, { ...e, kind: 'text', ai, ...more }); };
+    const ordering = ['collecting', 'confirming'].includes(chat.rec.state) && d.cake_id;
+
+    if (name === 'ask') {
+      if (value === 'menu') return as({ intent: 'catalogue' });
+      if (value === 'status') return as({ intent: 'status' });
+      if (value === 'human') return as({ intent: 'human' }, { text: HUMAN[0] });
+      done();
+      say(chat, ASK_BRANCH, pick(branches));
+      return saveChat(chat);
+    }
+    if (name === 'cancel') {
+      const o = mine(chat).find(x => x.order_no === value);
+      return o?.status === 'Awaiting payment' ? as({ intent: 'cancel' }, { order_no: value }) : old(o ? `${value} is already ${o.status}.` : undefined);
+    }
+    if (name === 'branch') {
+      const branch = branches.find(b => b.branch_id === value);
+      if (!branch) return old('This branch is not available.');
+      // With a cake already chosen, the order goes on. Otherwise show what this branch has.
+      if (ordering) return as({ intent: 'order', branch_id: value });
+      return as({ intent: 'catalogue', branch_id: value });
+    }
+    if (name === 'cake') return cakes.some(c => c.cake_id === value) ? as({ intent: 'order', cake_id: value }) : old('This cake is not available.');
+    if (!ordering) return old();
+    if (name === 'qty') return as({ intent: 'order', quantity: Number(value) });
+    if (name === 'way') return as({ intent: 'order', method: value });
+    if (name === 'day') return as({ intent: 'order', day: value });
+    if (name === 'time') return as({ intent: 'order', due_at: value });
+    if (name === 'addr') { const o = mine(chat).find(x => x.order_no === value); return o?.address ? as({ intent: 'order', address: o.address }) : old(); }
+    // Change one detail of the order.
     done();
-    chat.draft.branch_id = branch.branch_id;
-    // With a cake already chosen, the order goes on. Otherwise show what this branch has.
-    if (['collecting', 'confirming'].includes(chat.rec.state) && chat.draft.cake_id) return waitingOrder(chat) ? payFirst(chat) : summary(chat);
-    sayMenu(chat, branch);
-    return saveChat(chat, { last_customer_message_at: now });
+    const cake = cakes.find(c => c.cake_id === d.cake_id), branch = branches.find(b => b.branch_id === d.branch_id);
+    if (!cake || value === 'cake') sayMenu(chat, branch);
+    else if (value === 'branch') say(chat, whichBranch(cake, d.quantity || 1), pick(withStock(cake, d.quantity || 1)));
+    else if (value === 'quantity') say(chat, `How many ${cake.cake_name} cakes would you like?`, chunk(Array.from({ length: Math.min(branch ? left(branch.branch_id, cake.cake_id) : 1, 8) }, (_, i) => [String(i + 1), 'qty:' + (i + 1)]), 4));
+    else {
+      if (value === 'method') d.method = null;
+      if (value === 'address') d.address = null;
+      if (value === 'time') d.due_at = d.day = null;
+      return nextQuestion(chat);
+    }
+    return saveChat(chat, { state: 'collecting' });
   }
   if (!STAFF.includes(e.chat_id)) return done();
   if (name === 'accept') {
@@ -214,7 +280,7 @@ const answerText = (chat, e) => {
   if (intent !== 'other') save('Conversations', chat.rec, { unclear_count: 0 });
   if (ai?.branch_id) d.branch_id = ai.branch_id;
   const branch = branches.find(b => b.branch_id === d.branch_id), cake = cakes.find(c => c.cake_id === ai?.cake_id);
-  const details = ai && (ai.cake_id || ai.branch_id || ai.quantity || ai.method || ai.address || ai.due_at);
+  const details = ai && (ai.cake_id || ai.branch_id || ai.quantity || ai.method || ai.address || ai.due_at || ai.day);
   const ordering = ['collecting', 'confirming'].includes(state);
   const staff = (type, text) => { callStaff(chat, `Customer needs help. Type: ${type}.\nMessage: “${e.text || 'no text'}”`); say(chat, text); d.help_open = now; };
 
@@ -223,47 +289,50 @@ const answerText = (chat, e) => {
   if (intent === 'confirm' && state !== 'confirming') intent = 'other';
 
   switch (intent) {
-    case 'greeting': say(chat, `Hello! Welcome to ${s.shop_name}. I can show you our cakes, take an order or check an order status. ${ASK_BRANCH}`, pick(branches)); break;
+    case 'greeting': say(chat, `Hello! Welcome to ${s.shop_name}. I can show you our cakes, take an order or check an order status. ${ASK_BRANCH}`, [pick(branches), [...(mine(chat).length ? [STATUS] : []), HUMAN]]); break;
     case 'catalogue': sayMenu(chat, branch); break;
     case 'stock':
-      if (!cake) { if (ai.unknown_cake) say(chat, unknownCake()); else sayMenu(chat, branch); break; }
+      if (!cake) { if (ai.unknown_cake) say(chat, unknownCake(), pickCake(cakesAt())); else sayMenu(chat, branch); break; }
       Object.assign(d, { cake_id: cake.cake_id, quantity: ai.quantity || null });
       {
         const need = ai.quantity || 1, problem = shortage(cake, branch, need);
         const text = problem || (branch ? `${cake.cake_name} is available at ${branch.branch_name}: ${money(cake.price_kzt)}, ${left(branch.branch_id, cake.cake_id)} in stock. Would you like to order it?` : whichBranch(cake, need));
-        say(chat, text, problem || !branch ? pick(withStock(cake, need)) : undefined);
+        say(chat, text, problem ? pickOther(cake, branch, need) : branch ? [[`Order ${cake.cake_name}`, 'cake:' + cake.cake_id]] : pick(withStock(cake, need)));
       }
       return saveChat(chat, { state: 'collecting' });
     case 'order':
       if (waitingOrder(chat)) return payFirst(chat);
-      if (ai.unknown_cake && !cake) { say(chat, unknownCake()); break; }
+      if (ai.unknown_cake && !cake) { say(chat, unknownCake(), pickCake(cakesAt())); break; }
       if (ai.cake_id && ai.cake_id !== d.cake_id) d.quantity = null;
       for (const key of ['cake_id', 'quantity', 'method', 'address', 'due_at']) if (ai[key]) d[key] = ai[key];
       if (ai.address && !ai.method) d.method = 'delivery';
+      if (ai.due_at) d.day = null;
+      else if (ai.day && d.due_at) d.due_at = ai.day + d.due_at.slice(10); // another day, the same time
+      else if (ai.day) d.day = ai.day;
       return summary(chat);
     case 'confirm': return confirm(chat);
-    case 'change': if (ordering) { say(chat, 'What would you like to change: the cake, quantity, branch, pickup or delivery, address or time?'); return saveChat(chat, { state: 'collecting' }); }
+    case 'change': if (ordering) { say(chat, ASK_CHANGE, pickChange(d)); return saveChat(chat, { state: 'collecting' }); }
       sayMenu(chat, branch); break;
     case 'info': say(chat, `We are open every day from ${s.open_time} to ${s.close_time}. Pickup is free, delivery costs ${money(s.delivery_fee_kzt)} per order.\nOur branches:\n${branches.map(b => `${b.branch_name}, ${b.address}`).join('\n')}`); break;
     case 'ingredients': staff('ingredients question', 'I do not have reliable ingredient information, so I have passed your question to our team. Please wait for their answer before ordering if you have an allergy.'); break;
     case 'complaint': staff('complaint', 'I am very sorry about that. I have passed your message to our manager, and they will contact you in Telegram. If you have a photo or an order number, please send it here.'); break;
     case 'human': staff('request for a person', 'I have passed your message to our team. They will contact you in Telegram.'); break;
-    case 'paid': { const o = waitingOrder(chat); say(chat, o ? `Thank you! Please send the receipt here so I can confirm the payment for ${o.order_no}.` : NO_WAITING); break; }
+    case 'paid': { const o = waitingOrder(chat); say(chat, o ? `Thank you! Please send the receipt here so I can confirm the payment for ${o.order_no}.` : NO_WAITING, o ? undefined : [SEE]); break; }
     case 'status': {
       const all = mine(chat), open = all.filter(o => !['Delivered', 'Picked up', 'Cancelled'].includes(o.status));
       const found = e.order_no ? all.filter(o => o.order_no === e.order_no) : open.length ? open : all.slice(-1);
       say(chat, found.length ? found.map(o => `${o.order_no}: ${line(o)}, ${place(o)}, ${when(o.due_at)}. Status: ${o.status}.`).join('\n')
-        : e.order_no ? 'I cannot find this order in this chat. Please check the number.' : 'I cannot find any orders in this chat yet. Would you like to see our cakes?');
+        : e.order_no ? 'I cannot find this order in this chat. Please check the number.' : 'I cannot find any orders in this chat yet. Would you like to see our cakes?', found.length || e.order_no ? undefined : [SEE]);
       break;
     }
     case 'cancel': {
-      if (ordering) { clearDraft(chat); say(chat, 'This order has been cancelled. Would you like to see our cakes?'); return saveChat(chat, { state: 'idle' }); }
+      if (ordering && !e.order_no) { clearDraft(chat); say(chat, 'This order has been cancelled. Would you like to see our cakes?', [SEE]); return saveChat(chat, { state: 'idle' }); }
       const open = mine(chat).filter(o => !['Delivered', 'Picked up', 'Cancelled'].includes(o.status) && (!e.order_no || o.order_no === e.order_no));
       const o = open.find(x => x.status === 'Awaiting payment') || open.pop();
       if (!o) { say(chat, e.order_no ? 'I cannot find this order in this chat. Please check the number.' : 'I cannot find an active order in this chat. Would you like to see our cakes?'); break; }
       if (o.status === 'Awaiting payment' && o.needs_staff !== 'yes') {
         save('Orders', o, { status: 'Cancelled', last_notified_status: 'Cancelled' });
-        say(chat, `Your order ${o.order_no} has been cancelled. You do not need to pay the invoice.`);
+        say(chat, `Your order ${o.order_no} has been cancelled. You do not need to pay the invoice.`, [SEE]);
         return saveChat(chat, { state: 'idle' });
       }
       callStaff(chat, `Customer wants to cancel ${o.order_no}. Status: ${o.status}. Total: ${money(o.total_kzt)}.`);
@@ -272,7 +341,7 @@ const answerText = (chat, e) => {
     }
     default:
       if ((Number(chat.rec.unclear_count) || 0) < 1) {
-        say(chat, 'Sorry, I did not understand. Would you like to see our cakes, place an order or check an order status?');
+        say(chat, 'Sorry, I did not understand. Would you like to see our cakes, place an order or check an order status?', [[SEE, STATUS], [HUMAN]]);
         return saveChat(chat, { unclear_count: 1 });
       }
       staff('unclear message', 'I have passed your message to our team. They will contact you in Telegram.');
@@ -322,7 +391,7 @@ for (const e of events) {
     } else if (chat.draft.help_open && chat.draft.help_open > plus(now, -1440)) {
       say(chat, 'Thank you. I have passed it to our team.');
       callStaff(chat, 'Customer sent a file about their request.', e);
-    } else say(chat, NO_WAITING);
+    } else say(chat, NO_WAITING, [SEE]);
     saveChat(chat);
     continue;
   }

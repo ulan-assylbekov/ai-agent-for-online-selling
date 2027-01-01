@@ -8,8 +8,8 @@ This is the practical assignment for the n8n module of an EPAM course. The baker
 
 | Step | Who | What happens |
 | --- | --- | --- |
-| 1 | Customer | Writes in free text, for example `One Red Velvet please` |
-| 2 | Bot | Asks only for missing details, offers branches as buttons, checks stock and opening hours, shows a summary |
+| 1 | Customer | Presses buttons or writes in free text, for example `One Red Velvet please` |
+| 2 | Bot | Asks only for missing details, offers every choice as buttons, checks stock and opening hours, shows a summary |
 | 3 | Customer | Presses **Confirm** and gets an order number and an invoice |
 | 4 | Customer | Sends a receipt as a photo, screenshot or PDF |
 | 5 | Bot | Checks amount, payee, date, status and whether the receipt was already used |

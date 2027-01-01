@@ -34,8 +34,10 @@ const STAFF = [s.branch_chat_id, s.manager_chat_id, s.owner_chat_id].filter(Bool
 // ---------- Helpers ----------
 const calls = [];
 const call = (method, body) => calls.push({ method, body });
-const buttons = (list) => ({ inline_keyboard: [list.map(([text, callback_data]) => ({ text, callback_data }))] });
-const send = (chat_id, text, list) => call('sendMessage', { chat_id, text, ...(list ? { reply_markup: buttons(list) } : {}) });
+// A list of [text, data] pairs is one row. A list of such lists is several rows.
+const rowsOf = (list) => (Array.isArray(list?.[0]?.[0]) || !list?.[0]?.length ? list || [] : [list]).filter(r => r.length);
+const buttons = (list) => ({ inline_keyboard: rowsOf(list).map(r => r.map(([text, callback_data]) => ({ text, callback_data }))) });
+const send = (chat_id, text, list) => call('sendMessage', { chat_id, text, ...(rowsOf(list).length ? { reply_markup: buttons(list) } : {}) });
 const money = (n) => Number(n).toLocaleString('en-US') + ' ₸';
 const join = (a, word) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ` ${word} ` + a[a.length - 1];
 const plus = (text, minutes) => DateTime.fromFormat(text, 'yyyy-MM-dd HH:mm', { zone: 'utc' }).plus({ minutes }).toFormat('yyyy-MM-dd HH:mm');

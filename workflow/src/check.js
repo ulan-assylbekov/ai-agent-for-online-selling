@@ -25,7 +25,8 @@ return $input.all().map((item, i) => {
         unknown_cake: short(a.unknown_cake, 60),
         quantity: Number.isInteger(quantity) && quantity > 0 ? quantity : null,
         method: one(a.method, ['pickup', 'delivery']), address: short(a.address, 200),
-        due_at: DATE.test(a.due_at || '') ? a.due_at : null
+        due_at: DATE.test(a.due_at || '') ? a.due_at : null,
+        day: /^\d{4}-\d{2}-\d{2}$/.test(a.day || '') ? a.day : null
       };
     }
   } catch (err) {}

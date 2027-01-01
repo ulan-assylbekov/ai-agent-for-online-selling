@@ -26,4 +26,4 @@ const photo=(r,extra={})=>step([cust({photo:[{file_id:'F'+uid,file_size:9}],...e
 const staffReply=(t,to)=>step([{update_id:uid++,message:{message_id:77,chat:{id:-555,type:'group'},text:t,reply_to_message:{text:to}}}]);
 const last=(p,m='sendMessage')=>p.calls.filter(c=>c.method===m).map(c=>`[${c.body.chat_id===undefined?'':c.body.chat_id}] ${c.body.text||''}`+(c.body.reply_markup?' '+JSON.stringify(c.body.reply_markup.inline_keyboard.flat().map(b=>b.callback_data)):'')).join('\n   ');
 const rows=(n)=>{const[h,...b]=W[n];return b.map(r=>Object.fromEntries(h.map((k,i)=>[k,r[i]])))};
-module.exports={timer,reset,text,btn,photo,staffReply,last,rows,step,cust,tick:m=>{clock=clock.plus({minutes:m})},get W(){return W},set W(v){W=v},now:()=>clock.toFormat('yyyy-MM-dd HH:mm')};
+module.exports={timer,msgs:()=>msgs,reset,text,btn,photo,staffReply,last,rows,step,cust,tick:m=>{clock=clock.plus({minutes:m})},get W(){return W},set W(v){W=v},now:()=>clock.toFormat('yyyy-MM-dd HH:mm')};

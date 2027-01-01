@@ -45,3 +45,8 @@ Real cases from this project, for the "Challenges and AI help" part of the EPAM 
 - Problem: reminders, cancellations and status messages must be sent once, but the check runs every minute. An update can also be read while another execution is changing the same order.
 - Solution suggested by AI: every action leaves a mark in the sheet, such as `reminder_sent_at` or `last_notified_status`, and the mark is saved before the message is sent. Both schedules use one workflow with a limit of one execution at a time.
 - Result: in scenario tests, a repeated check sent no second message. When saving failed in an n8n test, nothing was sent, so the next minute can repeat the work.
+
+## 9. Buttons and free text with one set of rules (after stage 6, optimisation)
+- Problem: typing a branch, a cake and a time is slow, and every typed answer needs a Gemini request, which can fail.
+- Solution suggested by AI: show buttons for each choice. A button creates the same structure that Gemini returns for a message, so both ways use the same checks of stock, time and price.
+- Result: in scenario tests, a pickup order can be made with buttons only, without any Gemini request before the receipt. Customers can still write instead.
