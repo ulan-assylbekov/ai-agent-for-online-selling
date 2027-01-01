@@ -17,7 +17,7 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        0,
+        -30,
         300
       ]
     },
@@ -37,8 +37,43 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        0,
+        -30,
         820
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ !$json.timestamp || $now.toMillis() - DateTime.fromISO($json.timestamp).toMillis() < 30000 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "on-time",
+      "name": "On time?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        130,
+        300
       ]
     },
     {
@@ -72,7 +107,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        200,
+        290,
         300
       ]
     },
@@ -107,7 +142,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        400,
+        440,
         300
       ]
     },
@@ -656,7 +691,7 @@
       "parameters": {
         "content": "## 1. Trigger\nAsk Telegram for new messages and button clicks, mark them as read, turn them into simple events",
         "height": 640,
-        "width": 1260,
+        "width": 1290,
         "color": 4
       },
       "id": "note-1",
@@ -664,7 +699,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -60,
+        -90,
         -60
       ]
     },
@@ -736,7 +771,7 @@
       "parameters": {
         "content": "## 6. Timers, once a minute\nStatus changes made by staff, payment reminder and automatic cancellation, late Accept, silent chats, daily summary",
         "height": 420,
-        "width": 1960,
+        "width": 1990,
         "color": 2
       },
       "id": "note-6",
@@ -744,13 +779,24 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -60,
+        -90,
         620
       ]
     }
   ],
   "connections": {
     "Every 10 seconds": {
+      "main": [
+        [
+          {
+            "node": "On time?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On time?": {
       "main": [
         [
           {
@@ -947,7 +993,7 @@
       "main": [
         [
           {
-            "node": "Config",
+            "node": "On time?",
             "type": "main",
             "index": 0
           }
