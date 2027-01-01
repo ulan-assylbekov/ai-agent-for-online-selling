@@ -48,6 +48,10 @@ While the Google app is in Testing mode, the Google sign-in expires after 7 days
 4. Choose the Gemini credential in **Understand message**, **Try backup model** and **Read receipt**.
 5. Press **Publish**.
 
+## Update the bot
+
+Import the new `workflow/maple-crumb-bot.json` over the old nodes, or into a new workflow after you unpublish the old one. Fill in **Config**, choose the credentials again and press **Publish**. Only one version may be published at a time. Do not press **Execute** while the bot is published.
+
 ## If something does not work
 
 | What you see | What to check |
@@ -55,6 +59,7 @@ While the Google app is in Testing mode, the Google sign-in expires after 7 days
 | The bot does not answer | The workflow is published, and no other program reads updates of the same bot |
 | `Your request is invalid or could not be processed by the service` in **Get updates** after a manual run | The published bot is already asking Telegram for messages, and Telegram allows only one such request at a time. Do not press **Execute** while the workflow is published |
 | `Technical problem` reply | Open the **Executions** tab. Usually Gemini did not answer in time or the Google sign-in has expired |
+| The old version still answers after an update | Open **Executions** and press **Stop all**. Waiting runs keep the version they were started with |
 | No order in the staff group | The order is not paid yet, or the group ID in Settings is wrong |
 | The group ID stopped working | Telegram turned the group into a supergroup. Get the new ID and update Settings |
 

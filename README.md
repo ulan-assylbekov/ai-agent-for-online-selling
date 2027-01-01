@@ -39,7 +39,7 @@ flowchart LR
   S --> M[Send Telegram messages]
 ```
 
-- **Trigger:** two schedules. Long polling is used instead of a webhook, so no public address is needed.
+- **Trigger:** two schedules. Runs go one at a time, and a run that waited more than 30 seconds is skipped. Long polling is used instead of a webhook, so no public address is needed.
 - **Processing:** Gemini only recognises what the customer wants and reads receipts. Prices, stock, totals and payment checks come from the sheet and from code.
 - **Output:** all changes are saved in one request, and messages are sent only after that.
 

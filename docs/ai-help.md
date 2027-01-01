@@ -29,7 +29,7 @@ Real cases from this project, for the "Challenges and AI help" part of the EPAM 
 - Asked AI: why does the bot answer so slowly? Screenshots of the Executions tab were used as input.
 - Cause: the shop data had been read, but the Gemini request did not return. The workflow set no time limit for it. Production executions run one at a time to keep messages in order, so the queue stopped.
 - Solution: a lighter model (`gemini-3.1-flash-lite`), a 15-second limit and a backup model. Five sheet requests became one, and Telegram long polling removed most of the waiting between checks.
-- Result: in a mock test, a hanging request no longer blocked the queue, and the backup model answered when the first one failed. Real timings: to be added after the live test.
+- Result: in a mock test, a hanging request no longer blocked the queue, and the backup model answered when the first one failed. In the live n8n, a check without new messages took about 7 seconds, which is the long polling time.
 
 ## 6. A false confirmation if saving fails (stage 5, optimisation)
 - Problem: if the bot replies first and the sheet is not saved, the customer gets an order number that does not exist.
@@ -50,3 +50,10 @@ Real cases from this project, for the "Challenges and AI help" part of the EPAM 
 - Problem: typing a branch, a cake and a time is slow, and every typed answer needs a Gemini request, which can fail.
 - Solution suggested by AI: show buttons for each choice. A button creates the same structure that Gemini returns for a message, so both ways use the same checks of stock, time and price.
 - Result: in scenario tests, a pickup order can be made with buttons only, without any Gemini request before the receipt. Customers can still write instead.
+
+## 10. The old version kept answering after publishing (live test, debugging)
+- Problem: a new version with buttons was published, but the bot still sent messages without buttons.
+- Asked AI: why does the old version answer? Screenshots of the editor, the workflow list and the Executions tab were used as input.
+- Cause: runs start every 10 seconds but are executed one at a time. Slow runs had built a queue, and every waiting run kept the old version of the workflow. A run made 25 minutes after publishing still had no timer block.
+- Solution: **Stop all** in the Executions tab clears the queue. A new node, `On time?`, skips every run that waited more than 30 seconds: `$now.toMillis() - DateTime.fromISO($json.timestamp).toMillis() < 30000`.
+- Result: in an n8n test, a run that was 40 seconds late stopped at once, and a fresh run worked as usual. Messages are not lost, because Telegram keeps them for the next run.
