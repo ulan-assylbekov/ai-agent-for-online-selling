@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Training receipt generator</title>
+<style>
+body{font:16px/1.45 Arial,sans-serif;margin:0;background:#f5f1ec;color:#2b211b}
+main{max-width:980px;margin:auto;padding:24px;display:flex;gap:32px;flex-wrap:wrap}
+form{flex:1 1 320px}h1{font-size:24px;margin:0 0 8px}label{display:block;margin:14px 0 4px;font-weight:bold}
+input,select{font:inherit;width:100%;box-sizing:border-box;padding:9px;border:1px solid #a8988a;border-radius:6px;background:#fff}
+button{font:inherit;font-weight:bold;margin:18px 8px 0 0;padding:11px 16px;border:0;border-radius:6px;background:#5b3a29;color:#fff;cursor:pointer}
+canvas{flex:0 1 400px;width:400px;max-width:100%;height:auto;align-self:flex-start;box-shadow:0 2px 12px #0003}
+#hint{margin-top:16px}
+@media print{body{background:#fff}form{display:none}main{padding:0}canvas{box-shadow:none}}
+</style></head><body><main>
+<form id="f"><h1>Training receipt generator</h1>
+<p>Creates fictional receipts for testing the Maple Crumb bot. They are not proof of any payment.</p>
+<label for="order">Order number</label><input id="order" value="ORD-1001">
+<label for="amount">Invoice amount, KZT</label><input id="amount" type="number" min="1" value="12000">
+<label for="kind">Test case</label><select id="kind">
+<option value="correct">Correct receipt</option><option value="amount">Wrong amount</option><option value="payee">Wrong payee</option>
+<option value="date">Old date</option><option value="pending">Payment not completed</option><option value="unreadable">Unreadable</option></select>
+<button type="button" id="new">Create new receipt</button><button type="button" id="png">Download PNG</button><button type="button" id="pdf">Print / save as PDF</button>
+<p id="hint">Create the receipt after the bot sends the invoice, because the bot checks the time. To test a reused receipt, send the same file for two orders.</p></form>
+<canvas id="c" width="800" height="1120"></canvas></main>
+<script>
+const $=id=>document.getElementById(id),p=n=>String(n).padStart(2,'0');let now,op;
+function fresh(d,o){now=d||new Date();op=o||String(Math.floor(100000+Math.random()*900000));draw()}
+function draw(){
+ const kind=$('kind').value,inv=Math.max(1,+$('amount').value||0),d=new Date(now);
+ if(kind==='date')d.setDate(d.getDate()-10);
+ const day=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+ const amt=kind==='amount'?Math.max(1,inv-2000):inv;
+ const pending=kind==='pending';
+ const rows=[['Payee',kind==='payee'?'Another Shop Demo LLP':'Maple Crumb Demo LLP'],['Date and time',`${day} ${p(d.getHours())}:${p(d.getMinutes())}`],
+  ['Operation number',`DB-${day.replace(/-/g,'')}-${op}`],['Payment status',pending?'Processing':'Completed'],['Payment comment',$('order').value],['Payer','Alex Demo']];
+ const c=$('c'),x=c.getContext('2d');x.filter='none';x.fillStyle='#fff';x.fillRect(0,0,800,1120);
+ x.save();x.translate(400,640);x.rotate(-.5);x.textAlign='center';x.fillStyle='#b0201812';x.font='bold 110px Arial';x.fillText('TRAINING',0,0);x.restore();
+ x.fillStyle='#24506b';x.fillRect(0,0,800,150);x.fillStyle='#fff';x.textAlign='left';x.font='bold 46px Arial';x.fillText('Demo Bank',50,70);x.font='26px Arial';x.fillText('Payment receipt',50,115);
+ x.textAlign='center';x.fillStyle=pending?'#8a5a00':'#1d6b3a';x.font='bold 34px Arial';x.fillText(pending?'Payment is processing':'Payment completed',400,225);
+ x.fillStyle='#1c1c1c';x.font='bold 72px Arial';x.fillText(amt.toLocaleString('en-US')+' KZT',400,320);
+ rows.forEach(([k,v],i)=>{const y=430+i*88;x.textAlign='left';x.fillStyle='#5a5a5a';x.font='26px Arial';x.fillText(k,50,y);x.textAlign='right';x.fillStyle='#1c1c1c';x.font='bold 28px Arial';x.fillText(v,750,y,440);x.fillStyle='#dddddd';x.fillRect(50,y+28,700,2)});
+ if(kind==='unreadable'){const t=document.createElement('canvas');t.width=40;t.height=56;t.getContext('2d').drawImage(c,0,0,40,56);x.imageSmoothingEnabled=true;x.drawImage(t,0,0,800,1120)}
+ x.fillStyle='#b02018';x.fillRect(0,1010,800,110);x.fillStyle='#fff';x.textAlign='center';x.font='bold 32px Arial';x.fillText('TRAINING RECEIPT',400,1055);x.font='24px Arial';x.fillText('Not a real payment. Fictional bank and payee.',400,1092);
+}
+$('new').onclick=()=>fresh();['order','amount','kind'].forEach(i=>$(i).oninput=()=>fresh());
+$('png').onclick=()=>{const a=document.createElement('a');a.download=`${$('order').value.replace(/[^\w-]/g,'')}-${$('kind').value}-${op}.png`;a.href=$('c').toDataURL('image/png');a.click()};
+$('pdf').onclick=()=>print();$('f').onsubmit=e=>e.preventDefault();fresh();
+</script></body></html>

@@ -1,0 +1,206 @@
+{
+  "name": "Connection check",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "start-check",
+      "name": "Start check",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/getUpdates",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "get-telegram-updates",
+      "name": "Get Telegram updates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const chats = {};\nfor (const item of $input.all()) {\n  for (const u of item.json.result || []) {\n    const c = (u.message || u.my_chat_member || u.callback_query?.message || {}).chat;\n    if (!c) continue;\n    if (c.type === 'private') chats.customer = c;\n    else if (c.type === 'group' || c.type === 'supergroup') chats.staff = c;\n  }\n}\nreturn [{ json: {\n  telegram_error: $input.first().json.error ? 'Telegram request failed. Check the token.' : '',\n  customer_chat_id: chats.customer ? String(chats.customer.id) : '',\n  staff_chat_id: chats.staff ? String(chats.staff.id) : '',\n  staff_group_name: chats.staff ? chats.staff.title : ''\n} }];"
+      },
+      "id": "find-chats",
+      "name": "Find chats",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Settings"
+        },
+        "options": {}
+      },
+      "id": "read-settings",
+      "name": "Read Settings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        300
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "Reply with one word: ready"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ask-gemini",
+      "name": "Ask Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        880,
+        300
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Find chats').first().json.customer_chat_id }}",
+        "text": "Maple Crumb bot is connected.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "send-test-message",
+      "name": "Send test message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        300
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const chats = $('Find chats').first().json;\nconst read = (name) => { try { return $(name).all().map(i => i.json); } catch (e) { return [{ error: String(e.message) }]; } };\nconst bad = (rows) => !rows.length || rows.some(r => r.error);\nconst sheet = read('Read Settings');\nconst ai = read('Ask Gemini');\nconst sent = read('Send test message');\nreturn [\n  { json: { check: 'Telegram token', result: chats.telegram_error || 'OK' } },\n  { json: { check: 'Your private chat', result: chats.customer_chat_id || 'NOT FOUND: send /start to the bot' } },\n  { json: { check: 'Staff group', result: chats.staff_chat_id ? `${chats.staff_chat_id} (${chats.staff_group_name})` : 'NOT FOUND: add the bot to the group' } },\n  { json: { check: 'Google Sheets', result: bad(sheet) || !sheet.some(r => r.key === 'shop_name') ? 'FAILED: check the credential and the selected file' : 'OK' } },\n  { json: { check: 'Gemini', result: bad(ai) ? 'FAILED: check the API key' : 'OK' } },\n  { json: { check: 'Test message', result: bad(sent) || !sent.some(r => r.ok || r.result) ? 'FAILED: check the Telegram credential' : 'OK' } }\n];"
+      },
+      "id": "result",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Start check": {
+      "main": [
+        [
+          {
+            "node": "Get Telegram updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Telegram updates": {
+      "main": [
+        [
+          {
+            "node": "Find chats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find chats": {
+      "main": [
+        [
+          {
+            "node": "Read Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Settings": {
+      "main": [
+        [
+          {
+            "node": "Ask Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Gemini": {
+      "main": [
+        [
+          {
+            "node": "Send test message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send test message": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

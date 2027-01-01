@@ -1,0 +1,22 @@
+name: n8n
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.7.6
+    container_name: n8n
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"   # reachable only from this computer
+    environment:
+      GENERIC_TIMEZONE: Asia/Almaty
+      TZ: Asia/Almaty
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}   # comes from .env, never commit it
+      N8N_CONCURRENCY_PRODUCTION_LIMIT: "1"   # one execution at a time, so orders and stock never race
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"   # lets the workflow read the token through $env
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+volumes:
+  n8n_data:
+    name: n8n_data   # workflows, credentials and the encryption key

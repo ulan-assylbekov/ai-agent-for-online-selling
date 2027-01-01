@@ -1,0 +1,10 @@
+{
+  "name": "ai-agent-for-online-selling",
+  "private": true,
+  "description": "Telegram order bot for a fictional bakery, built in n8n",
+  "scripts": {
+    "build": "python3 workflow/build.py",
+    "test": "node tests/scenarios.js"
+  },
+  "devDependencies": { "luxon": "^3.7.2" }
+}
