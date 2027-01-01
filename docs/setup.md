@@ -53,6 +53,7 @@ While the Google app is in Testing mode, the Google sign-in expires after 7 days
 | What you see | What to check |
 | --- | --- |
 | The bot does not answer | The workflow is published, and no other program reads updates of the same bot |
+| `Your request is invalid or could not be processed by the service` in **Get updates** after a manual run | The published bot is already asking Telegram for messages, and Telegram allows only one such request at a time. Do not press **Execute** while the workflow is published |
 | `Technical problem` reply | Open the **Executions** tab. Usually Gemini did not answer in time or the Google sign-in has expired |
 | No order in the staff group | The order is not paid yet, or the group ID in Settings is wrong |
 | The group ID stopped working | Telegram turned the group into a supergroup. Get the new ID and update Settings |
