@@ -4,7 +4,7 @@ Send customer messages in a private chat with the bot. The staff group plays the
 
 ## Main path
 
-1. Send `Central. What do you have?`
+1. Send `Hi` and press the **Central** button
 2. Send `One Red Velvet please`
 3. Send `Pickup, tomorrow at 6 pm`
 4. Press **Confirm**. The bot sends an order number and an invoice for 12,000 ₸.
